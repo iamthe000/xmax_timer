@@ -13,7 +13,12 @@
     display:flex; align-items:center; justify-content:center;
   }
   main{text-align:center; padding:24px 16px}
-  .emblem{font-size:44px; color:#e8b93c; line-height:1}
+  .emblem{
+    font-size:44px; color:#e8b93c; line-height:1;
+    background:none; border:0; margin:0; padding:4px 10px; cursor:pointer;
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  }
+  .emblem:hover{background:none}
   h1{font-size:22px; font-weight:600; letter-spacing:.2em; margin:14px 0 4px}
   .target{font-size:13px; color:#e6cfa3; margin:0}
   .status{font-size:14px; margin:28px 0 8px}
@@ -33,11 +38,18 @@
   button:hover{background:rgba(232,185,60,.15)}
   button[disabled]{opacity:.5; cursor:default}
   .note{font-size:12px; color:#e6cfa3; margin:12px 0 0}
+  .game{margin:36px auto 0; width:min(420px,90vw)}
+  .game canvas{
+    display:block; width:100%; height:92px;
+    background:rgba(0,0,0,.18); border-bottom:2px solid #e8b93c;
+    cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  }
+  .game p{font-size:12px; color:#e6cfa3; margin:8px 0 0; font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
 <main>
-  <div class="emblem" aria-hidden="true">☭</div>
+  <button class="emblem" id="emblemBtn" type="button" aria-label="☭をタップしてジャンプ">☭</button>
   <h1>ソ連崩壊カウンター</h1>
   <p class="target" id="target">12月23日17:30 → 12月25日0:00</p>
 
@@ -49,6 +61,11 @@
   <button id="anthemBtn" type="button" hidden>ソ連国歌を流す</button>
   <audio id="anthem" preload="none"></audio>
   <p class="note" id="note"></p>
+
+  <div class="game">
+    <canvas id="game" width="420" height="92" aria-label="run and jump game"></canvas>
+    <p id="gameInfo">☭をタップでジャンプ</p>
+  </div>
 </main>
 
 <script>
@@ -150,6 +167,7 @@ async function playAnthem() {
   btn.disabled = true;
   btn.textContent = "演奏中";
   try {
+    if (audioCtx && audioCtx.state === "suspended") await audioCtx.resume().catch(() => {});
     anthem.currentTime = 0;
     await anthem.play();
   } catch (err) {
@@ -162,10 +180,121 @@ anthem.addEventListener("ended", resetAnthemButton);
 anthem.addEventListener("error", resetAnthemButton);
 
 $("anthemBtn").addEventListener("click", () => {
+  unlockAudio();
   playAnthem().catch(() => {
     $("note").textContent = "再生できませんでした。もう一度ボタンを押してください。";
   });
 });
+
+
+/* ===== run & jump（☭タップでジャンプ） =====
+   遊ぶためのタップ／キー入力が、そのまま音声再生の許可になる。
+   AudioContextをその操作の中でresumeしておき、国歌もその経路で鳴らす。 */
+
+let audioCtx = null;
+let anthemSource = null;
+
+function unlockAudio() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) {
+      audioCtx = new AC();
+      // 無音を一瞬流して、iOS等でも再生経路を開いておく
+      const buf = audioCtx.createBuffer(1, 1, 22050);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.start(0);
+      // 国歌も同じAudioContext経由にする（開いた経路で後から鳴らせる）
+      if (audioCtx.createMediaElementSource && !anthemSource) {
+        anthemSource = audioCtx.createMediaElementSource(anthem);
+        anthemSource.connect(audioCtx.destination);
+      }
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  } catch (e) { /* 鳴らなければ当日のボタンに任せる */ }
+}
+
+const canvas = $("game");
+const ctx = canvas.getContext("2d");
+const GROUND = 78;
+const player = { x: 42, y: GROUND, vy: 0, size: 26 };
+let obstacles = [];
+let gameState = "ready"; // ready | playing | over
+let speed = 170;
+let distance = 0;
+let spawnIn = 0.9;
+let lastTs = 0;
+let best = Number(localStorage.getItem("xmax-best") || 0);
+
+function resetGame() {
+  obstacles = [];
+  speed = 170;
+  distance = 0;
+  spawnIn = 0.9;
+  player.y = GROUND;
+  player.vy = 0;
+}
+
+function jump() {
+  unlockAudio();
+  if (gameState === "over") { resetGame(); gameState = "playing"; return; }
+  if (gameState === "ready") gameState = "playing";
+  if (player.y >= GROUND) player.vy = -430;
+}
+
+function drawGame() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#f5eeda";
+  for (const o of obstacles) ctx.fillRect(o.x, GROUND + 14 - o.h, o.w, o.h);
+  ctx.font = `${player.size}px sans-serif`;
+  ctx.fillStyle = "#e8b93c";
+  ctx.fillText("☭", player.x, player.y + 14);
+  const score = Math.floor(distance / 10);
+  $("gameInfo").textContent =
+    gameState === "over" ? `${score} — もう一度タップ` :
+    gameState === "playing" ? `${score}${best ? ` / best ${best}` : ""}` :
+    "☭をタップでジャンプ";
+}
+
+function stepGame(ts) {
+  const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0);
+  lastTs = ts;
+  if (gameState === "playing" && dt > 0) {
+    speed += dt * 4;
+    distance += speed * dt;
+    player.vy += 1250 * dt;
+    player.y = Math.min(GROUND, player.y + player.vy * dt);
+    if (player.y >= GROUND) player.vy = 0;
+    spawnIn -= dt;
+    if (spawnIn <= 0) {
+      obstacles.push({ x: canvas.width + 10, w: 12 + Math.random() * 10, h: 18 + Math.random() * 22 });
+      spawnIn = 0.85 + Math.random() * 0.75;
+    }
+    for (const o of obstacles) o.x -= speed * dt;
+    obstacles = obstacles.filter((o) => o.x + o.w > -5);
+    // ☭の当たり判定（少し小さめ）
+    const px = player.x + 3, pw = 20, py = player.y - 12, ph = 24;
+    for (const o of obstacles) {
+      if (px < o.x + o.w && px + pw > o.x && py + ph > GROUND + 14 - o.h) {
+        gameState = "over";
+        const score = Math.floor(distance / 10);
+        if (score > best) { best = score; localStorage.setItem("xmax-best", String(best)); }
+        break;
+      }
+    }
+  }
+  drawGame();
+  requestAnimationFrame(stepGame);
+}
+
+$("emblemBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); jump(); });
+canvas.addEventListener("pointerdown", (e) => { e.preventDefault(); jump(); });
+addEventListener("keydown", (e) => {
+  if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); if (!e.repeat) jump(); }
+});
+requestAnimationFrame(stepGame);
 
 tick();
 setInterval(tick, 250);

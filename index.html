@@ -21,6 +21,9 @@
     font-size:clamp(44px,13vw,84px); font-weight:700; line-height:1.1;
     font-variant-numeric:tabular-nums; letter-spacing:.04em;
   }
+  .bar{width:min(420px,80vw); height:6px; margin:18px auto 0; background:rgba(245,238,218,.25)}
+  .bar>i{display:block; height:100%; width:0; background:#e8b93c}
+  .remain{font-size:14px; color:#e6cfa3; margin:12px 0 0; font-variant-numeric:tabular-nums}
   button{
     font:inherit; font-size:14px; cursor:pointer;
     margin-top:32px; padding:9px 20px;
@@ -36,69 +39,86 @@
 <main>
   <div class="emblem" aria-hidden="true">☭</div>
   <h1>ソ連崩壊カウンター</h1>
-  <p class="target" id="target">12月25日 17:30</p>
+  <p class="target" id="target">12月23日17:30 → 12月25日0:00</p>
 
   <p class="status" id="status"></p>
-  <div class="count" id="count">--:--:--</div>
+  <div class="count" id="count">--%</div>
+  <div class="bar"><i id="barFill"></i></div>
+  <p class="remain" id="remain"></p>
 
-  <button id="anthemBtn" type="button">ソ連国歌を流す</button>
-  <audio id="anthem" src="so.mp3" preload="metadata"></audio>
+  <button id="anthemBtn" type="button" hidden>ソ連国歌を流す</button>
+  <audio id="anthem" preload="none"></audio>
   <p class="note" id="note"></p>
 </main>
 
 <script>
 "use strict";
-/* 目標: 毎年12月25日17:30。その時刻を過ぎたらその日いっぱい崩壊表示。
+/* 起点: 毎年12月23日17:30。終点: 12月25日0:00（クリスマス）。
+   主表示はその区間の経過割合。終点を過ぎたらその日いっぱい崩壊表示。
    ?demo=collapse で崩壊表示をプレビューできる。 */
 
 const DEMO_COLLAPSE = new URLSearchParams(location.search).get("demo") === "collapse";
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, "0");
 
+function startTime(year) {
+  return new Date(year, 11, 23, 17, 30, 0, 0);
+}
 function collapseTime(year) {
-  return new Date(year, 11, 25, 17, 30, 0, 0);
+  return new Date(year, 11, 25, 0, 0, 0, 0);
 }
 
 function stateFor(now) {
   const y = now.getFullYear();
+  const start = startTime(y);
   const target = collapseTime(y);
   const dayAfter = new Date(y, 11, 26, 0, 0, 0, 0);
-  if (now >= dayAfter) return { target: collapseTime(y + 1), collapsed: false };
-  return { target, collapsed: now >= target };
+  if (now >= dayAfter) return { start: startTime(y + 1), target: collapseTime(y + 1), collapsed: false };
+  return { start, target, collapsed: now >= target };
 }
 
-function statusFor(hoursLeft, collapsed) {
+function statusFor(percent, collapsed) {
   if (collapsed) return "ソビエト連邦は崩壊した";
-  if (hoursLeft <= 1) return "ゴルバチョフ、辞任演説を準備中";
-  if (hoursLeft <= 24) return "明日、クレムリンの赤旗が降ろされる";
-  if (hoursLeft <= 24 * 7) return "ベロヴェーシ合意により、連邦の解体が決まった";
-  if (hoursLeft <= 24 * 30) return "共和国が次々と独立を宣言している";
-  if (hoursLeft <= 24 * 90) return "八月クーデター失敗。党の権威は地に落ちた";
-  if (hoursLeft <= 24 * 180) return "ペレストロイカは制御を失いつつある";
+  if (percent >= 95) return "ゴルバチョフ、辞任演説を準備中";
+  if (percent >= 75) return "クレムリンの赤旗が降ろされる刻が近い";
+  if (percent >= 50) return "ベロヴェーシ合意により、連邦の解体が決まった";
+  if (percent >= 25) return "共和国が次々と独立を宣言している";
+  if (percent > 0) return "ペレストロイカは制御を失いつつある";
   return "連邦は盤石である（たぶん）";
 }
 
 let collapsedAnnounced = false;
+let isCollapsed = false;
 
 function tick() {
   const now = new Date();
-  const { target, collapsed } = DEMO_COLLAPSE
-    ? { target: collapseTime(now.getFullYear()), collapsed: true }
+  const { start, target, collapsed } = DEMO_COLLAPSE
+    ? { start: startTime(now.getFullYear()), target: collapseTime(now.getFullYear()), collapsed: true }
     : stateFor(now);
 
+  const span = target - start;
+  const percent = collapsed ? 100 : Math.min(100, Math.max(0, (now - start) / span * 100));
   const diff = Math.max(0, target - now);
   const totalSeconds = Math.floor(diff / 1000);
   const hours = Math.floor(totalSeconds / 3600);
   const mins = Math.floor(totalSeconds / 60) % 60;
   const secs = totalSeconds % 60;
 
-  $("count").textContent = collapsed
-    ? "00:00:00"
-    : `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
-  $("status").textContent = statusFor(diff / 3600000, collapsed);
-  $("target").textContent = `${target.getFullYear()}年12月25日 17:30`;
+  $("count").textContent = `${percent.toFixed(4)}%`;
+  $("barFill").style.width = `${percent}%`;
+  $("remain").textContent = collapsed
+    ? ""
+    : `クリスマスまで あと ${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+  $("status").textContent = statusFor(percent, collapsed);
+  $("target").textContent = `${start.getFullYear()}年12月23日17:30 → 12月25日0:00`;
 
-  if (collapsed && !collapsedAnnounced) {
+  isCollapsed = collapsed;
+  $("anthemBtn").hidden = !collapsed;
+  if (!collapsed) {
+    collapsedAnnounced = false;
+    if (playing) { anthem.pause(); resetAnthemButton(); }
+    $("note").textContent = "";
+  } else if (!collapsedAnnounced) {
     collapsedAnnounced = true;
     playAnthem().catch(() => {
       $("note").textContent = "自動再生できなかったので、ボタンで国歌を流してください。";
@@ -119,7 +139,8 @@ function resetAnthemButton() {
 }
 
 async function playAnthem() {
-  if (playing) return;
+  if (!isCollapsed || playing) return;
+  if (!anthem.src) anthem.src = "so.mp3";
   playing = true;
   const btn = $("anthemBtn");
   btn.disabled = true;

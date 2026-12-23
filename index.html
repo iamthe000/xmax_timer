@@ -42,6 +42,7 @@
   <div class="count" id="count">--:--:--</div>
 
   <button id="anthemBtn" type="button">ソ連国歌を流す</button>
+  <audio id="anthem" src="so.mp3" preload="metadata"></audio>
   <p class="note" id="note"></p>
 </main>
 
@@ -105,91 +106,35 @@ function tick() {
   }
 }
 
-/* ===== ソ連国歌（Web Audio合成） =====
-   音源ファイルは使わず、メロディ（1番＋サビ）をブラス風の合成音で演奏する。 */
+/* ===== ソ連国歌（so.mp3） ===== */
 
-const NOTE = { C:60, D:62, E:64, F:65, G:67, A:69, B:71, "C'":72, "D'":74, "E'":76 };
-// [音名, 拍数]  テンポは1拍=0.55秒
-const MELODY = [
-  ["G",1],["C'",2],["G",1],["A",1],["B",1],["E",2],["E",1],["A",1],["G",1],["F",1],["G",2],
-  ["C",1],["C",1],["D",1],["D",1],["E",1],["F",1],["F",1],["G",1],["A",1],["B",1],["C'",1],["D'",3],
-  ["G",1],["E'",2],["D'",1],["C'",1],["D'",1],["B",1],["G",1],["C'",1],["B",1],["A",1],["B",1],
-  ["E",2],["E",1],["A",1],["G",1],["F",1],["G",1],["C",1],["C",1],["C'",1],["B",1],["A",1],["G",3],
-  ["E'",2],["D'",1],["C'",1],["B",1],["C'",1],["D'",1],["G",2],["G",1],
-  ["C",1],["D",1],["E",1],["C",1],["E'",2],["B",1],["A",1],["G",1],["A",1],["B",1],["E",3],
-  ["C'",1],["A",1],["B",1],["C'",1],["A",1],["B",1],["C'",1],["A",1],["B",1],["E'",3],
-  ["E'",2],["E",1],["D'",1],["C'",1],["B",1],["C'",1],["D'",1],["G",2],["G",1],
-  ["C",1],["D",1],["E",1],["C'",1],["C",1],["B",1],["A",1],["G",1],["A",1],["B",1],["E",3],
-  ["C'",1],["B",1],["C'",1],["G",1],["C",1],["C",1],["C'",1],["B",1],["A",1],["G",4],
-];
-const BEAT = 0.55;
-const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
-
-let audioCtx = null;
+const anthem = $("anthem");
 let playing = false;
 
-function brassNote(ctx, dest, freq, start, dur, gainPeak) {
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.setValueAtTime(Math.min(3200, freq * 6), start);
-  filter.frequency.exponentialRampToValueAtTime(Math.max(500, freq * 2.2), start + dur);
-  filter.Q.value = 0.7;
-  filter.connect(dest);
-
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0, start);
-  gain.gain.linearRampToValueAtTime(gainPeak, start + 0.06);
-  gain.gain.setValueAtTime(gainPeak, Math.max(start + 0.06, start + dur - 0.09));
-  gain.gain.linearRampToValueAtTime(0, start + dur);
-  gain.connect(filter);
-
-  for (const detune of [-4, 4]) {
-    const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
-    osc.frequency.value = freq;
-    osc.detune.value = detune;
-    osc.connect(gain);
-    osc.start(start);
-    osc.stop(start + dur + 0.05);
-  }
+function resetAnthemButton() {
+  playing = false;
+  const btn = $("anthemBtn");
+  btn.disabled = false;
+  btn.textContent = "ソ連国歌を流す";
 }
 
 async function playAnthem() {
   if (playing) return;
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  await audioCtx.resume();
-  if (audioCtx.state !== "running") throw new Error("autoplay blocked");
-
   playing = true;
   const btn = $("anthemBtn");
   btn.disabled = true;
   btn.textContent = "演奏中";
-
-  const master = audioCtx.createGain();
-  master.gain.value = 0.5;
-  const delay = audioCtx.createDelay(1);
-  delay.delayTime.value = 0.16;
-  const fb = audioCtx.createGain(); fb.gain.value = 0.22;
-  const wet = audioCtx.createGain(); wet.gain.value = 0.18;
-  master.connect(audioCtx.destination);
-  master.connect(delay); delay.connect(fb); fb.connect(delay);
-  delay.connect(wet); wet.connect(audioCtx.destination);
-
-  let t = audioCtx.currentTime + 0.08;
-  for (const [name, beats] of MELODY) {
-    const dur = beats * BEAT;
-    const midi = NOTE[name];
-    brassNote(audioCtx, master, midiToFreq(midi), t, dur * 0.96, 0.34);
-    brassNote(audioCtx, master, midiToFreq(midi - 12), t, dur * 0.96, 0.16);
-    t += dur;
+  try {
+    anthem.currentTime = 0;
+    await anthem.play();
+  } catch (err) {
+    resetAnthemButton();
+    throw err;
   }
-
-  setTimeout(() => {
-    playing = false;
-    btn.disabled = false;
-    btn.textContent = "ソ連国歌を流す";
-  }, (t - audioCtx.currentTime) * 1000 + 300);
 }
+
+anthem.addEventListener("ended", resetAnthemButton);
+anthem.addEventListener("error", resetAnthemButton);
 
 $("anthemBtn").addEventListener("click", () => {
   playAnthem().catch(() => {

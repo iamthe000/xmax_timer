@@ -1,6 +1,6 @@
 // ソ連崩壊カウンター service worker
-const CACHE_NAME = "xmax-ussr-v2";
-const URLS = ["./", "./index.html"];
+const CACHE_NAME = "xmax-ussr-v3";
+const URLS = ["./", "./index.html", "./so.mp3"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -18,6 +18,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  if (event.request.headers.has("range")) return;
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const network = fetch(event.request)

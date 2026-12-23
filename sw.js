@@ -1,5 +1,5 @@
 // ソ連崩壊カウンター service worker
-const CACHE_NAME = "xmax-ussr-v8";
+const CACHE_NAME = "xmax-ussr-v9";
 const URLS = ["./", "./index.html", "./so.mp3"];
 
 self.addEventListener("install", (event) => {

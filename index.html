@@ -41,8 +41,8 @@
   <p class="status" id="status"></p>
   <div class="count" id="count">--:--:--</div>
 
-  <button id="anthemBtn" type="button">ソ連国歌を流す</button>
-  <audio id="anthem" src="so.mp3" preload="metadata"></audio>
+  <button id="anthemBtn" type="button" hidden>ソ連国歌を流す</button>
+  <audio id="anthem" preload="none"></audio>
   <p class="note" id="note"></p>
 </main>
 
@@ -79,6 +79,7 @@ function statusFor(hoursLeft, collapsed) {
 }
 
 let collapsedAnnounced = false;
+let isCollapsed = false;
 
 function tick() {
   const now = new Date();
@@ -98,7 +99,13 @@ function tick() {
   $("status").textContent = statusFor(diff / 3600000, collapsed);
   $("target").textContent = `${target.getFullYear()}年12月25日 17:30`;
 
-  if (collapsed && !collapsedAnnounced) {
+  isCollapsed = collapsed;
+  $("anthemBtn").hidden = !collapsed;
+  if (!collapsed) {
+    collapsedAnnounced = false;
+    if (playing) { anthem.pause(); resetAnthemButton(); }
+    $("note").textContent = "";
+  } else if (!collapsedAnnounced) {
     collapsedAnnounced = true;
     playAnthem().catch(() => {
       $("note").textContent = "自動再生できなかったので、ボタンで国歌を流してください。";
@@ -119,7 +126,8 @@ function resetAnthemButton() {
 }
 
 async function playAnthem() {
-  if (playing) return;
+  if (!isCollapsed || playing) return;
+  if (!anthem.src) anthem.src = "so.mp3";
   playing = true;
   const btn = $("anthemBtn");
   btn.disabled = true;

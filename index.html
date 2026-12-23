@@ -35,6 +35,7 @@
   .bar{width:min(420px,80vw); height:6px; margin:18px auto 0; background:rgba(245,238,218,.25)}
   .bar>i{display:block; height:100%; width:0; background:#e8b93c}
   .remain{font-size:14px; color:#e6cfa3; margin:12px 0 0; font-variant-numeric:tabular-nums}
+  .presence{font-size:13px; color:#e6cfa3; margin:10px 0 0; font-variant-numeric:tabular-nums; min-height:1em}
   button{
     font:inherit; font-size:14px; cursor:pointer;
     margin-top:32px; padding:9px 20px;
@@ -63,6 +64,7 @@
   <div class="count" id="count">--日 --時間 --分 --秒</div>
   <div class="bar"><i id="barFill"></i></div>
   <p class="remain" id="remain"></p>
+  <p class="presence" id="presence"></p>
 
   <button id="anthemBtn" type="button" hidden>ソ連国歌を流す</button>
   <audio id="anthem" preload="none"></audio>
@@ -74,6 +76,8 @@
   </div>
 </main>
 
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <script>
 "use strict";
 /* 起点: 毎年12月23日17:30。終点: 12月25日0:00（クリスマス）。
@@ -312,6 +316,38 @@ addEventListener("keydown", (e) => {
   if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); if (!e.repeat) jump(); }
 });
 requestAnimationFrame(stepGame);
+
+/* ===== 今待っている人数（Firebase Realtime Database） =====
+   presenceに自分の接続を1件登録し、切断時に消える。
+   presenceの件数をそのまま表示する。読めなければ何も出さない。 */
+
+(function initPresence() {
+  if (typeof firebase === "undefined") return;
+  try {
+    firebase.initializeApp({
+      apiKey: "AIzaSyCjr3RT7q3wjoy5ca6ZFbITTGQJ4d_q-aM",
+      authDomain: "xmax-timer.firebaseapp.com",
+      databaseURL: "https://xmax-timer-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "xmax-timer",
+      storageBucket: "xmax-timer.firebasestorage.app",
+      messagingSenderId: "245448058244",
+      appId: "1:245448058244:web:b07bc683f3198fe8d869d1"
+    });
+    const db = firebase.database();
+    const presenceRef = db.ref("presence");
+    db.ref(".info/connected").on("value", (snap) => {
+      if (snap.val() !== true) return;
+      const mine = presenceRef.push();
+      mine.onDisconnect().remove();
+      mine.set(true);
+    });
+    presenceRef.on("value", (snap) => {
+      $("presence").textContent = `今${snap.numChildren()}人がこのページで待っています`;
+    }, () => {
+      $("presence").textContent = "";
+    });
+  } catch (e) { /* 人数が出なくてもカウンターは動く */ }
+})();
 
 tick();
 setInterval(tick, 250);
